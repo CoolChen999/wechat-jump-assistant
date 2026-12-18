@@ -9,7 +9,7 @@ import os
 from threading import Thread, Event
 import time
 import numpy as np
-from locator import View, locate_views, marker, score, start_button
+from locator import View, locate_views, marker, score, start_button, scene
 
 user = c.WinDLL("user32",use_last_error=True)
 gdi = c.WinDLL("gdi32",use_last_error=True)
@@ -277,6 +277,8 @@ class Game:
         self.dim=target.dim
         self.view=target.view
         self.authorized=None
+        self.relocate_pending=False
+        self.last_frame_error=''
         self.check()
 
     def check(self):
@@ -291,20 +293,27 @@ class Game:
         raw=capture(self.h)
         dim=(raw.shape[1],raw.shape[0])
         f=None
-        if dim==self.dim and self.view.fits(raw):
+        if dim==self.dim and self.view.fits(raw) and not self.relocate_pending:
             crop=self.view.frame(raw)
-            if (marker(crop) and score(crop) is not None) or start_button(crop):
+            # Some clients hide the bottom target icon during the first board.
+            # A known window can also be verified by score, piece and platform.
+            if ((marker(crop) and score(crop) is not None) or start_button(crop)
+                    or isinstance(scene(crop),int)):
                 f=crop
         if f is None:
-            matches=locate_views(raw)
+            matches=locate_views(raw,require_marker=False)
             if len(matches)>1:
                 raise RuntimeError("窗口内有多个游戏区域，请重新指定")
             if not matches:
                 # During transitions, return no user content, and authorize no press.
+                self.last_frame_error='暂未识别到计分画面，游戏可能仍在加载或画面被遮挡'
                 return np.zeros((1242,661,3),dtype=np.uint8)
             self.view=matches[0][0]
             self.dim=dim
             f=self.view.frame(raw)
+        if score(f) is not None:
+            self.relocate_pending=False
+        self.last_frame_error=''
         self.authorized=(score(f),start_button(f))
         return f
 
@@ -326,7 +335,8 @@ class Game:
             if (start_button(fresh)!=prior[1] or ms>100
                 or abs(x*661-prior[1][0])>2 or abs(y*1242-prior[1][1])>2):
                 raise RuntimeError("游戏菜单变化，已取消点击")
-        elif prior[0] is None or not marker(fresh) or score(fresh)!=prior[0]:
+        elif (prior[0] is None or score(fresh)!=prior[0]
+              or not (marker(fresh) or scene(fresh)==prior[0])):
             raise RuntimeError("计分画面变化，已取消本次按压")
         px,py=self.view.point(x,y)
         dst=receiver(self.h,px,py,self.target.app)
@@ -348,4 +358,7 @@ class Game:
         finally:
             if not post(dst,0x202,0,pos):
                 raise RuntimeError("游戏窗口未响应松开指令")
+        if prior[1] is not None:
+            # The menu's measured crop can differ from the in-game canvas.
+            self.relocate_pending=True
         return (time.perf_counter()-start)*1000

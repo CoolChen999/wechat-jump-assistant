@@ -160,7 +160,7 @@ def _proposals(raw):
     if .75<h/w<3:
         yield View(0,0,w,h)
 
-def locate_views(raw):
+def locate_views(raw,require_marker=True):
     if len(raw)<MIN_HEIGHT or raw.shape[1]<MIN_WIDTH:
         return []
     found=[]
@@ -177,7 +177,7 @@ def locate_views(raw):
                for old,_ in found):
             continue
         f=view.frame(raw)
-        if score(f) is not None and not marker(f):
+        if require_marker and score(f) is not None and not marker(f):
             continue
         value=scene(f)
         if value is not None:

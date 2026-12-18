@@ -6,12 +6,16 @@ import csv
 import threading
 import os
 import tempfile
+import json
 from vision import normalize, analyze, score, cv2, start_button, CY, ROOT3
 from window import Game,getkey
 import sys
 
 BASE = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
 MILESTONE=100_000
+STARTUP_TIMEOUT=20.0
+LANDING_TIMEOUT=5.0
+POLL_INTERVAL=.125
 
 def log_root():
     """Prefer portable logs, with a per-user fallback for read-only disks."""
@@ -49,7 +53,7 @@ def reason(v,settled=False):
         return '目标平台轮廓不稳定'
     return ''
 
-def run(goal=MILESTONE,report=print,stop=None,progress=None,retries=2,continue_after_goal=True,game=None):
+def run(goal=MILESTONE,report=print,stop=None,progress=None,retries=2,continue_after_goal=True,game=None,status=None):
     if game is None:
         game=Game()
     stop=stop or threading.Event()
@@ -66,16 +70,18 @@ def run(goal=MILESTONE,report=print,stop=None,progress=None,retries=2,continue_a
             if stop.is_set() or getkey(0x77)<0:
                 return '已停止'
             game.hold(55,x=button[0]/661,y=button[1]/len(f))
-            if stop.wait(1.65):
+            if status:
+                status('已点击开始游戏，正在等待游戏进入…')
+            if stop.wait(.25):
                 return '已停止'
         elif turn:
             return '本局结束，请进入单人局后重新开始'
-        result=play(game,goal,report,stop,progress,continue_after_goal)
+        result=play(game,goal,report,stop,progress,continue_after_goal,status)
         if result is not None:
             return result
     return '本局已结束，达到重试次数上限'
 
-def play(game,goal,report,stop,progress,continue_after_goal):
+def play(game,goal,report,stop,progress,continue_after_goal,status=None):
     folder=log_root()/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     folder.mkdir(parents=True)
     count=0
@@ -106,7 +112,11 @@ def play(game,goal,report,stop,progress,continue_after_goal):
         while not stopped():
             error=''
             previous=None
-            for attempt in range(24):
+            startup=last is None
+            timeout=STARTUP_TIMEOUT if startup else LANDING_TIMEOUT
+            started=time.monotonic()
+            ready=False
+            for attempt in range(int(timeout/POLL_INTERVAL)+1):
                 if stopped():
                     return finish_pause()
                 f=normalize(game.frame())
@@ -138,11 +148,19 @@ def play(game,goal,report,stop,progress,continue_after_goal):
                         if abs(board.offset)>6.5 and attempt<3:
                             error='等待镜头稳定'
                         if not error:
+                            ready=True
                             break
                     except ValueError as e:
                         error=str(e)
-                stop.wait(.125)
-            else:
+                if status and attempt%8==0:
+                    elapsed=round(time.monotonic()-started)
+                    status(f'等待游戏进入… {elapsed}/{timeout:.0f} 秒' if startup
+                           else f'正在复核落点… {error}')
+                remaining=timeout-(time.monotonic()-started)
+                if remaining<=0:
+                    break
+                stop.wait(min(POLL_INTERVAL,remaining))
+            if not ready:
                 if last is not None:
                     save(folder/'before.png',before)
                     save(folder/'landing.png',landing)
@@ -150,6 +168,16 @@ def play(game,goal,report,stop,progress,continue_after_goal):
                     save(folder/'paused.png',f)
                 elif last is not None and start_button(f) in ((410,941),(410,1036)):
                     return None
+                if startup:
+                    detail=getattr(game,'last_frame_error','') or error
+                    error=f'等待游戏进入超时（{detail}）'
+                    if f.any():
+                        save(folder/'startup.png',f)
+                diagnostic={'reason':error,'startup':startup,'score':points,
+                            'jumps':count,'wait_seconds':round(time.monotonic()-started,2),
+                            'frame_error':getattr(game,'last_frame_error','')}
+                (folder/'diagnostic.json').write_text(
+                    json.dumps(diagnostic,ensure_ascii=False,indent=2),encoding='utf-8')
                 return error+'，已暂停'
             if points//1000!=milestone:
                 milestone=points//1000

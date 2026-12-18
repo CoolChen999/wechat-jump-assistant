@@ -2,7 +2,7 @@
 
 ## EXE 使用方法
 
-**[下载 Windows 便携版 EXE](https://github.com/CoolChen999/wechat-jump-assistant/releases/download/v1.0.1/wechat-jump-assistant-v1.0.1-windows-x64.exe)** · 支持 64 位 Windows 10 / 11，无需安装 Python 或 OpenCV。
+**[下载 Windows 便携版 EXE](https://github.com/CoolChen999/wechat-jump-assistant/releases/download/v1.0.2/wechat-jump-assistant-v1.0.2-windows-x64.exe)** · 支持 64 位 Windows 10 / 11，无需安装 Python 或 OpenCV。
 
 1. 在 Windows 版微信中打开「跳一跳」，停留在左图的游戏菜单。
 2. 双击下载的 EXE，保持游戏和助手两个窗口同时打开。
@@ -11,6 +11,8 @@
 ![左侧为微信「跳一跳」游戏菜单，右侧为已识别游戏窗口的助手，点击右侧绿色的「开始自动跳」按钮](docs/images/quick-start.png)
 
 按 **F8** 或点击「暂停」可暂停。若助手未找到游戏窗口，点击「重新识别」或使用「鼠标指定」。更多操作见[使用说明](使用说明.md)。
+
+点击开始后，助手会显示等待状态，最多等待 20 秒供游戏加载和开场动画完成，再识别首个计分画面。等待期间同样可以按 F8 暂停。若超时，界面会显示原因，日志目录中会保存 `diagnostic.json`。更新版本前请关闭现有助手窗口，v1.0.2 的窗口标题包含版本号。
 
 ## 项目介绍
 

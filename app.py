@@ -35,7 +35,7 @@ class Controller:
         self.readback=None
         self.current=None
         self.stop=threading.Event()
-        root.title('跳一跳助手')
+        root.title('跳一跳助手 v1.0.2')
         root.configure(bg=BG)
         root.resizable(False,False)
         root.protocol('WM_DELETE_WINDOW',self.close)
@@ -233,7 +233,8 @@ class Controller:
             with PauseKey(self.stop):
                 self.game=Game(self.target)
                 result=run(MILESTONE,report=lambda _:None,stop=self.stop,continue_after_goal=True,game=self.game,
-                           progress=lambda *args:self.events.put(('data',args)))
+                           progress=lambda *args:self.events.put(('data',args)),
+                           status=lambda message:self.events.put(('status',message)))
         except Exception as exc:
             result=str(exc)
             try:
@@ -273,6 +274,10 @@ class Controller:
             tag,msg=self.events.get()
             if tag in ('matches','failure'):
                 self.show_matches(msg if tag=='matches' else [],msg if tag=='failure' else None)
+            elif tag=='status':
+                if not self.stop.is_set():
+                    self.state.config(text='等待画面')
+                    self.note.config(text=msg)
             elif tag=='data':
                 self.draw(*msg)
                 if not self.stop.is_set():
@@ -299,7 +304,7 @@ class Controller:
 if __name__=='__main__':
     lock=singleton()
     if not lock:
-        messagebox.showinfo('跳一跳助手','助手已经打开，请使用原窗口。')
+        messagebox.showinfo('跳一跳助手 v1.0.2','助手已在运行，请先关闭现有助手窗口，再启动本版本。')
     else:
         root=tk.Tk()
         app=Controller(root)
